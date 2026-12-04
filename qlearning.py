@@ -5,23 +5,27 @@ import mdp
 alpha_power = 0.8
 epsilon_start = 1.0
 epsilon_end = 0.05
-episodes = 20000
+episodes = 30000
 steps = 48
 
 
 def index(state):
-    t, p, h = state
-    return mdp.temps.index(t), p, h
+    t, p, h, o = state
+    return mdp.temps.index(t), p, h, o
 
 
-def train(seed=0):
+def train(seed=0, Q=None, n=None):
     rng = np.random.default_rng(seed)
-    Q = np.zeros((len(mdp.temps), 2, len(mdp.periods), len(mdp.actions)))
+    n = n or episodes
+    if Q is None:
+        Q = np.zeros((len(mdp.temps), 2, len(mdp.periods), len(mdp.outs), len(mdp.actions)))
+    else:
+        Q = Q.copy()
     visits = np.zeros_like(Q)
     rewards = []
-    for ep in range(episodes):
-        epsilon = max(epsilon_end, epsilon_start - ep / (episodes * 0.7))
-        state = (int(rng.choice(mdp.temps)), int(rng.integers(2)), int(rng.integers(len(mdp.periods))))
+    for ep in range(n):
+        epsilon = max(epsilon_end, epsilon_start - ep / (n * 0.7))
+        state = (int(rng.choice(mdp.temps)), int(rng.integers(2)), int(rng.integers(len(mdp.periods))), int(rng.integers(len(mdp.outs))))
         total = 0
         for _ in range(steps):
             s = index(state)
@@ -33,15 +37,19 @@ def train(seed=0):
             s2 = index(next_state)
             visits[s][action] += 1
             alpha = 1 / visits[s][action] ** alpha_power
-            Q[s][action] += alpha * (r + mdp.gamma * Q[s2].max() - Q[s][action])
+            learn(Q, s, action, r, s2, alpha)
             state = next_state
             total += r
         rewards.append(total / steps)
     return Q, rewards
 
 
-def choose(Q, temp, present, period):
-    return int(np.argmax(Q[mdp.temps.index(temp), present, period]))
+def learn(Q, s, action, r, s2, alpha):
+    Q[s][action] += alpha * (r + mdp.gamma * Q[s2].max() - Q[s][action])
+
+
+def choose(Q, temp, present, period, out):
+    return int(np.argmax(Q[mdp.temps.index(temp), present, period, out]))
 
 
 if __name__ == "__main__":
@@ -49,8 +57,8 @@ if __name__ == "__main__":
     np.save("q_table.npy", Q)
 
     print("Эпизодын дундаж шагнал:")
-    for k in range(0, episodes, 2000):
-        print(f"{k + 1:>6}-{k + 2000:<6} {np.mean(rewards[k:k + 2000]):>7.2f}")
+    for k in range(0, episodes, 3000):
+        print(f"{k + 1:>6}-{k + 3000:<6} {np.mean(rewards[k:k + 3000]):>7.2f}")
 
     learned = {s: choose(Q, *s) for s in mdp.states}
     V, policy = mdp.value_iteration()

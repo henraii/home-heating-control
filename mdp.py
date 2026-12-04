@@ -3,8 +3,11 @@ import numpy as np
 temps = list(range(14, 27))
 presence = [0, 1]
 periods = ["шөнө", "өглөө", "өдөр", "орой"]
+outs = ["хүйтэн", "их хүйтэн"]
+out_temp = [-15, -28]
+out_change = 0.1
 actions = ["бууруулах", "хэвийн", "нэмэгдүүлэх"]
-states = [(t, p, h) for t in temps for p in presence for h in range(len(periods))]
+states = [(t, p, h, o) for t in temps for p in presence for h in range(len(periods)) for o in range(len(outs))]
 
 hours = [8, 4, 6, 6]
 leave = [0.02, 0.25, 0.05, 0.05]
@@ -15,14 +18,19 @@ comfort_low = 20
 comfort_high = 23
 safe_low = 16
 gamma = 0.9
+k_loss = 0.01
 
 
 def clamp(t):
     return min(max(t, temps[0]), temps[-1])
 
 
-def effect(t, action):
-    loss = 0.04 * (t - 12)
+def heat_loss(t, outside):
+    return min(0.9, max(0.0, k_loss * (t - outside)))
+
+
+def effect(t, action, outside):
+    loss = heat_loss(t, outside)
     if action == 0:
         down = min(0.95, 0.5 + loss)
         return {-1: down, 0: 1 - down}
@@ -43,8 +51,12 @@ def period_change(h):
     return {nxt: 1 / hours[h], h: 1 - 1 / hours[h]}
 
 
+def out_switch(o):
+    return {1 - o: out_change, o: 1 - out_change}
+
+
 def reward(state, action):
-    t, p, h = state
+    t, p, h, o = state
     if p == 1:
         if comfort_low <= t <= comfort_high:
             comfort = 10
@@ -56,12 +68,13 @@ def reward(state, action):
 
 
 def transitions(state, action):
-    t, p, h = state
+    t, p, h, o = state
     result = []
-    for dt, pt in effect(t, action).items():
+    for dt, pt in effect(t, action, out_temp[o]).items():
         for p2, pp in presence_change(p, h).items():
             for h2, ph in period_change(h).items():
-                result.append((pt * pp * ph, (clamp(t + dt), p2, h2)))
+                for o2, po in out_switch(o).items():
+                    result.append((pt * pp * ph * po, (clamp(t + dt), p2, h2, o2)))
     return result
 
 
@@ -92,13 +105,16 @@ def value_iteration(theta=1e-4):
 
 def show(policy):
     mark = ["↓", "=", "↑"]
-    head = " ".join(f"{name:^9}" for name in periods)
-    print(f"{'':>4}   {head}")
-    print(f"{'T':>4}   " + " ".join(f"{'үгүй тийм':^9}" for _ in periods))
-    for t in temps:
-        row = " ".join(f"{mark[policy[(t, 0, h)]]:^4} {mark[policy[(t, 1, h)]]:^4}" for h in range(len(periods)))
-        print(f"{t:>4}   {row}")
-    print("\n↓ бууруулах   = хэвийн   ↑ нэмэгдүүлэх   (үгүй/тийм = гэрт хүн байгаа эсэх)")
+    for o in range(len(outs)):
+        print(f"Гадаа {outs[o]} ({out_temp[o]}°C)")
+        head = " ".join(f"{name:^9}" for name in periods)
+        print(f"{'':>4}   {head}")
+        print(f"{'T':>4}   " + " ".join(f"{'үгүй тийм':^9}" for _ in periods))
+        for t in temps:
+            row = " ".join(f"{mark[policy[(t, 0, h, o)]]:^4} {mark[policy[(t, 1, h, o)]]:^4}" for h in range(len(periods)))
+            print(f"{t:>4}   {row}")
+        print()
+    print("↓ бууруулах   = хэвийн   ↑ нэмэгдүүлэх   (үгүй/тийм = гэрт хүн байгаа эсэх)")
 
 
 if __name__ == "__main__":

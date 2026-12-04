@@ -6,11 +6,11 @@ from matplotlib.patches import Circle, Polygon, Rectangle
 import mdp
 import sim
 
-seed = 3
+seed = 0
 Q = sim.load_q()
-home, observations, beliefs = sim.week(seed)
-smart_t, smart_a, _ = sim.run(sim.q_hmm, home, beliefs, Q, seed=seed + 100)
-thermo_t, thermo_a, _ = sim.run(sim.thermostat, home, beliefs, Q, seed=seed + 100)
+home, observations, beliefs, t_out = sim.week(seed)
+smart_t, smart_a, _ = sim.run(sim.q_hmm, home, beliefs, t_out, Q, seed=seed + 100)
+thermo_t, thermo_a, _ = sim.run(sim.thermostat, home, beliefs, t_out, Q, seed=seed + 100)
 smart_e = np.cumsum([mdp.energy[a] for a in smart_a])
 thermo_e = np.cumsum([mdp.energy[a] for a in thermo_a])
 always_e = np.cumsum([mdp.energy[2]] * len(home))
